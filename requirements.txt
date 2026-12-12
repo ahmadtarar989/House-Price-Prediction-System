@@ -1,6 +1,10 @@
 pandas
 numpy
 pydantic
+pydantic-settings
+requests
 matplotlib
-seaborn
-flask
+plotly
+streamlit>=1.40
+fastapi
+uvicorn

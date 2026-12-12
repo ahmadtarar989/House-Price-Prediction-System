@@ -1,26 +1,62 @@
 """
 config.py
-Central place for file paths and project-wide settings.
-Every other file imports from here, so a path is changed in ONE place only.
+Settings of the project. The API key and other settings are read from the
+.env file with pydantic-settings, so they are NOT written inside the code.
 """
 from pathlib import Path
 
+from pydantic import Field, SecretStr, ValidationError
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
 BASE_DIR = Path(__file__).resolve().parent
 
-# ---- Data files ----
-RAW_CSV = BASE_DIR / "data" / "raw" / "kc_house_data.csv"             # input
-PROCESSED_CSV = BASE_DIR / "data" / "processed" / "cleaned_house_prices.csv"
+# ---- Output files ----
+PROCESSED_CSV = BASE_DIR / "data" / "processed" / "cleaned_listings.csv"
 REJECTED_CSV = BASE_DIR / "data" / "processed" / "rejected_records.csv"
-DB_PATH = BASE_DIR / "data" / "house_prices.db"                        # SQLite database
-DB_TABLE = "houses"
-REJECTED_TABLE = "rejected_records"
+ETL_REPORT = BASE_DIR / "outputs" / "etl_report.json"
 
-# ---- Output folders ----
-VIS_DIR = BASE_DIR / "visualizations"     # EDA charts (PNG)
-OUTPUT_DIR = BASE_DIR / "outputs"         # JSON reports read by the frontend
-ETL_REPORT = OUTPUT_DIR / "etl_report.json"
-EDA_REPORT = OUTPUT_DIR / "eda_report.json"
-FRONTEND_DIR = BASE_DIR / "frontend"
+# ---- Columns we keep from the API response (API name) ----
+API_COLUMNS = [
+    "id", "formattedAddress", "city", "state", "zipCode", "propertyType",
+    "bedrooms", "bathrooms", "squareFootage", "lotSize", "yearBuilt",
+    "price", "listedDate", "daysOnMarket", "status",
+]
 
-# ---- Dataset settings (taken from the real CSV, not assumed) ----
-TARGET = "price"          # the column we want to understand / predict later
+TARGET = "price"  # the column we want to understand (and predict in a later phase)
+
+
+class ConfigError(Exception):
+    """Raised when .env is missing or the API key is not filled in."""
+
+
+class Settings(BaseSettings):
+    """Every field can be set in .env (field name in capital letters)."""
+
+    model_config = SettingsConfigDict(env_file=BASE_DIR / ".env",
+                                      env_file_encoding="utf-8", extra="ignore")
+
+    api_key: SecretStr                                  # required, comes from .env
+    api_base_url: str = "http://127.0.0.1:8000"       # our own FastAPI (api_server.py)
+    api_endpoint: str = "/listings/sale"
+    api_key_header: str = "X-Api-Key"                   # header that carries the key
+    search_city: str = "Austin"
+    search_state: str = "TX"
+    search_status: str = "Active"
+    page_limit: int = Field(default=500, ge=1, le=500)  # rows per request
+    max_records: int = Field(default=100_000, ge=1)     # safety cap only (API decides the real count)
+    request_timeout: int = 30                           # seconds
+    max_retries: int = 3                                # retries for 429 / 5xx
+    retry_backoff_seconds: float = 2.0                  # wait = backoff * 2^attempt
+
+
+def get_settings() -> Settings:
+    """Read the settings and give a clear message if the key is missing."""
+    try:
+        settings = Settings()
+    except ValidationError:
+        raise ConfigError("API_KEY not found. Create a .env file (see .env.example) "
+                          "and add: API_KEY=your_key") from None
+    key = settings.api_key.get_secret_value().strip()
+    if not key or key == "your_api_key_here":
+        raise ConfigError("API_KEY in .env is still the placeholder. Paste your real key.")
+    return settings

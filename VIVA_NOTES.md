@@ -1,17 +1,33 @@
 # Viva notes (simple language)
 
-**ETL** = Extract, Transform, Load: get data, clean it, store it.
-- **Extract**: read the CSV with pandas and check size, columns, missing values, duplicates.
-- **Transform**: fix data types, remove duplicates, handle missing values, add useful columns (house_age, price_per_sqft, log_price), flag outliers.
-- **Validate**: Pydantic checks every row against rules (price > 0, bedrooms >= 1...). Bad rows are separated, not silently lost.
-- **Load**: save the good data to a CSV and a SQLite database.
+**ETL** = Extract, Transform, Load: get data, clean it, store it. **EDA** = look at the clean data with statistics and plots.
 
-**EDA** (Exploratory Data Analysis) = looking at the clean data with statistics and charts to understand patterns before modelling.
+## Extract (API)
+- Endpoint: `/listings/sale` on the base URL. Query parameters: `city`, `state` (area), `status` (active only), `limit` (rows per call), `offset` (skip rows = next page).
+- Status codes: 200 ok, 401 wrong key, 404 wrong URL, 429 too many requests, 500 server error.
+- 429 / 500: `_get_json()` in `etl/extract.py` waits and retries (up to 3 times), then stops with a clear error.
+- The key is in `.env`, not in the code, because code goes to GitHub and anyone could use the key. `.env` is in `.gitignore`.
+  `pydantic-settings` (`config.py`) reads `.env` into a typed `Settings` class and complains if the key is missing.
 
-**Why pandas**: tables (DataFrames), reading CSV, grouping, cleaning.
-**Why NumPy**: fast maths: quartiles for the IQR rule (np.percentile), np.log1p for log price, np.where / np.clip for safe calculations, np.corrcoef for correlation, np.nanmedian for filling gaps.
-**Why Pydantic**: describes a valid record once and gives clear error messages for invalid ones.
+## Transform (pandas)
+- Steps: fix types, remove duplicates, drop rows without key fields, fill other missing values, add features, flag outliers.
+- The dashboard (Transform tab) shows the row count before and after every step.
+- Median for numbers (extreme prices do not move it), most common value for text.
+- Outliers are flagged, not removed: expensive homes are real listings.
 
-**Frontend to backend**: the page (JavaScript) calls Flask URLs such as /api/eda and /api/preview with fetch(); Flask reads the JSON reports and the SQLite database and returns JSON; JavaScript draws cards and tables; charts are PNG files served from /visualizations.
+## Validate (Pydantic)
+- `ListingRecord(BaseModel)` in `models/schemas.py`; `Field(gt=0)` means greater than 0, `ge` = greater or equal, `le` = less or equal, `pattern` = regex.
+- A bad row is not crashing the pipeline: `validate.py` catches `ValidationError`, writes the reason, and saves the row in `rejected_records.csv`.
+- The Validate tab has a form to break a rule live (e.g. price = -5).
 
-**Files**: config.py (paths) | main.py (runs everything) | extract/transform/validate/load.py (ETL steps) | schemas.py (Pydantic rules) | analysis.py (EDA) | app.py (Flask) | index.html, style.css, script.js (dashboard).
+## Load (CSV)
+- `df.to_csv(path, index=False)`: `index=False` leaves out pandas' row numbers (0, 1, 2...), otherwise an extra unnamed column appears when the file is read again.
+- A re-run replaces the file (write mode) and repeated ids are removed in transform, so there are no duplicates.
+- Reload with `pd.read_csv` (Load tab).
+
+## EDA
+- Question -> statistic or plot -> finding. The findings are generated from the data, nothing is typed by hand.
+- Live question: Live query tab (filter + `groupby`), or in code: `df[df["price"] > 500000].groupby("property_type")["price"].median()`.
+
+## Why each library
+requests (API) | pydantic-settings (.env) | pandas (tables) | NumPy (percentile for IQR, np.where, np.clip) | Pydantic (validation) | matplotlib (plots) | Streamlit (dashboard).
