@@ -261,6 +261,9 @@ def page_pipeline():
 
         ui.section("Try the validator", "Change a value and see which constraint fails.")
         base = df.iloc[0].to_dict()
+        # Keep identifier fields as strings before Pydantic validation.
+        base["id"] = str(base.get("id", ""))
+        base["zip_code"] = str(base.get("zip_code", ""))
         with st.form("validator_form"):
             a, b, c, d = st.columns(4)
             price = a.number_input("price", value=float(base.get("price", 300000)))
@@ -270,8 +273,15 @@ def page_pipeline():
             zip_code = a.text_input("zip_code", value=str(base.get("zip_code", "98101")))
             submitted = st.form_submit_button("Validate this record", type="primary")
         if submitted:
-            record = {**base, "price": price, "bedrooms": bedrooms, "square_footage": sqft,
-                      "year_built": year, "zip_code": zip_code}
+            record = {
+                **base,
+                "id": str(base.get("id", "")),
+                "price": price,
+                "bedrooms": bedrooms,
+                "square_footage": sqft,
+                "year_built": year,
+                "zip_code": str(zip_code),
+            }
             try:
                 ListingRecord.model_validate(record)
                 st.success("Valid record: all constraints passed.")
@@ -290,7 +300,7 @@ def page_pipeline():
         st.write("- `index=False` keeps pandas' row numbers (0, 1, 2, ...) out of the file, so no extra column appears.")
         st.write("- `to_csv` replaces the old file; and duplicate ids are removed in the transform step. "
                  "So running the pipeline twice does not add duplicates.")
-        reloaded = pd.read_csv(PROCESSED_CSV, dtype={"zip_code": str})
+        reloaded = pd.read_csv(PROCESSED_CSV, dtype={"id": str, "zip_code": str})
         ui.section("Reloaded with pd.read_csv", f"{reloaded.shape[0]:,} rows x {reloaded.shape[1]} columns. First 20 rows:")
         ui.table(reloaded.head(20), hide_index=True)
 
