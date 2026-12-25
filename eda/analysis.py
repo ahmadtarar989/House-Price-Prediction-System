@@ -22,7 +22,7 @@ def load_clean_data():
     """Reload the CSV written by the ETL (zip_code stays text)."""
     if not PROCESSED_CSV.exists():
         raise FileNotFoundError("Cleaned CSV not found. Run the pipeline first: python main.py")
-    return pd.read_csv(PROCESSED_CSV, parse_dates=["listed_date"], dtype={"zip_code": str})
+    return pd.read_csv(PROCESSED_CSV, parse_dates=["listed_date"], dtype={"id": str, "zip_code": str})
 
 
 def _result(question, table, fig, finding):
